@@ -1,5 +1,6 @@
 import pennylane as qml
 import numpy as np
+import pandas as pd
 import os
 import joblib
 
@@ -117,13 +118,14 @@ def predict_sleep_risk(payload):
     """
 
     # 1. Extract the SAME 4 features used by the VQC
-    X = np.array([[
-        float(payload["Stress Level"]),
-        float(payload["Sleep Duration"]),
-        float(payload["Heart Rate"]),
-        float(payload["Age"])
-    ]])
-
+        # 1. Extract the SAME 4 features used by the VQC
+    X = pd.DataFrame([{
+        "Stress Level": float(payload["Stress Level"]),
+        "Sleep Duration": float(payload["Sleep Duration"]),
+        "Heart Rate": float(payload["Heart Rate"]),
+        "Age": float(payload["Age"])
+    }])
+    
     # 2. Load quantum scaler
     scaler = joblib.load(
         os.path.join(

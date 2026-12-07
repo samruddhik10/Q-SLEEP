@@ -4,6 +4,11 @@ import joblib
 import numpy as np
 import pandas as pd
 import streamlit as st
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent / "app"))
+
 from recommendations import generate_recommendations
 from what_if import generate_scenarios
 from health_insights import analyze_health
@@ -24,7 +29,7 @@ st.set_page_config(
 # PATHS
 # =========================================================
 
-BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 
 MODELS_DIR = os.path.join(BASE_DIR, "models")
 QUANTUM_DIR = os.path.join(BASE_DIR, "quantum")
@@ -398,6 +403,67 @@ st.caption(
     "Enter a typical day's lifestyle information. "
     "Q-SLEEP will analyze the profile using the AI + quantum pipeline."
 )
+
+col1, col2 = st.columns(2)
+
+with col1:
+    age = st.number_input(
+        "Age",
+        min_value=10,
+        max_value=100,
+        value=23,
+        step=1
+    )
+
+    stress_level = st.slider(
+        "Stress Level (1–10)",
+        min_value=1,
+        max_value=10,
+        value=5
+    )
+
+    sleep_duration = st.number_input(
+        "Sleep Duration (hours)",
+        min_value=1.0,
+        max_value=16.0,
+        value=7.0,
+        step=0.5
+    )
+
+with col2:
+    heart_rate = st.number_input(
+        "Heart Rate (BPM)",
+        min_value=30,
+        max_value=200,
+        value=75,
+        step=1
+    )
+
+    daily_steps = st.number_input(
+        "Daily Steps",
+        min_value=0,
+        max_value=50000,
+        value=7000,
+        step=500
+    )
+
+    physical_activity = st.slider(
+        "Physical Activity Level (0–100)",
+        min_value=0,
+        max_value=100,
+        value=50
+    )
+
+bmi_category = st.selectbox(
+    "BMI Category",
+    [
+        "Normal",
+        "Normal Weight",
+        "Overweight",
+        "Obese"
+    ]
+)
+
 
 # =========================================================
 # Q-SLEEP COPILOT
@@ -1234,7 +1300,6 @@ def classical_prediction():
         return None
 
     try:
-
         bmi_features = {
             "BMI Category_Normal": 1 if bmi_category == "Normal" else 0,
             "BMI Category_Normal Weight": 1 if bmi_category == "Normal Weight" else 0,
@@ -1242,49 +1307,30 @@ def classical_prediction():
             "BMI Category_Overweight": 1 if bmi_category == "Overweight" else 0
         }
 
+        # Exact feature order from the trained scaler
         features = np.array([[
-            stress_level,
-            sleep_duration,
-            heart_rate,
             age,
-            daily_steps,
+            sleep_duration,
             physical_activity,
+            stress_level,
+            heart_rate,
+            daily_steps,
             bmi_features["BMI Category_Normal"],
-            bmi_features["BMI Category_Overweight"],
+            bmi_features["BMI Category_Normal Weight"],
             bmi_features["BMI Category_Obese"],
-            bmi_features["BMI Category_Normal Weight"]
-        ]])
+            bmi_features["BMI Category_Overweight"]
+        ]], dtype=float)
 
-        # If the scaler exists, transform the features.
         if classical_scaler is not None:
-
-            features_scaled = classical_scaler.transform(
-                features
-            )
-
+            features_scaled = classical_scaler.transform(features)
         else:
             features_scaled = features
 
-        prediction = classical_model.predict(
-            features_scaled
-        )[0]
-
-        # Try to decode numerical predictions.
-        if isinstance(prediction, (int, np.integer, float)):
-
-            mapping = {
-                0: "Poor",
-                1: "Moderate",
-                2: "Good"
-            }
-
-            if int(prediction) in mapping:
-                return mapping[int(prediction)]
+        prediction = classical_model.predict(features_scaled)[0]
 
         return str(prediction)
 
     except Exception as e:
-
         return f"Error: {e}"
 
 
@@ -1421,6 +1467,8 @@ if analyze:
             else "Unavailable"
         )
 
+
+    st.session_state["prediction"] = prediction_text
 
     # =====================================================
     # PREDICTION COMPARISON
@@ -1665,7 +1713,7 @@ if simulate:
                     </div>
 
                     <div class="prediction-value">
-                        {sleep_prediction}
+                        {scenario_prediction}
                     </div>
 
                     <div class="prediction-description">
@@ -1695,32 +1743,41 @@ st.write(
 
 if st.button("✨ Find Best Simulated Scenario"):
 
-    scenarios = generate_scenarios(
-        sleep_duration,
-        stress_level,
-        daily_steps,
-        heart_rate
-    )
+    if not quantum_function_available:
+        st.warning("Quantum prediction function is unavailable.")
 
-    scenario_results = []
+    else:
+        try:
+            scenarios = generate_scenarios(
+                sleep_duration,
+                stress_level,
+                daily_steps,
+                heart_rate
+            )
 
-    for scenario in scenarios:
+            scenario_results = []
 
-        payload = {
-            "Stress Level": scenario["stress"],
-            "Sleep Duration": scenario["sleep"],
-            "Heart Rate": scenario["heart_rate"],
-            "Age": age
-        }
+            for scenario in scenarios:
 
-        prediction = predict_sleep_risk(payload)
+                payload = {
+                    "Stress Level": scenario["stress"],
+                    "Sleep Duration": scenario["sleep"],
+                    "Heart Rate": scenario["heart_rate"],
+                    "Age": age
+                }
 
-        scenario_results.append({
-            **scenario,
-            "prediction": prediction
-        })
+                prediction = predict_sleep_risk(payload)
 
-    st.session_state["scenario_results"] = scenario_results
+                scenario_results.append({
+                    **scenario,
+                    "prediction": str(prediction)
+                })
+
+            st.session_state["scenario_results"] = scenario_results
+
+        except Exception as e:
+            st.error(f"Scenario simulation failed: {e}")
+
 
 #DISPLAY RESULTS
 
